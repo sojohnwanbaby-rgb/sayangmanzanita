@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manzanita</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0c0200;
+            overflow: hidden;
+            touch-action: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        canvas {
+            display: block;
+        }
+        
+        /* Lock Screen UI */
+        #lockScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, rgba(60, 15, 0, 0.92) 0%, rgba(15, 3, 0, 0.98) 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            transition: opacity 1s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        #pinDisplay {
+            margin-bottom: 40px;
+            display: flex;
+            gap: 20px;
+        }
+
+        .dot {
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255, 90, 40, 0.4);
+            border-radius: 50%;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .dot.active {
+            background: #ff5a28;
+            border-color: #ff5a28;
+            box-shadow: 0 0 20px #ff5a28, 0 0 40px rgba(255, 90, 40, 0.6);
+            transform: scale(1.2);
+        }
+
+        .keypad {
+            display: grid;
+            grid-template-columns: repeat(3, 85px);
+            gap: 25px;
+        }
+
+        .key {
+            width: 85px;
+            height: 85px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.02);
+            color: #ffe8e0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            font-weight: 300;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 90, 40, 0.15);
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .key span {
+            font-size: 0.6rem;
+            margin-top: 2px;
+            letter-spacing: 1px;
+            opacity: 0.6;
+        }
+
+        .key:hover {
+            background: rgba(255, 90, 40, 0.1);
+            border-color: rgba(255, 90, 40, 0.45);
+            box-shadow: 0 0 25px rgba(255, 90, 40, 0.25);
+            transform: translateY(-2px);
+        }
+
+        .key:active {
+            background: rgba(255, 90, 40, 0.25);
+            transform: scale(0.92);
+            box-shadow: inset 0 0 15px rgba(255, 90, 40, 0.3);
+            transition: all 0.05s;
+        }
+
+        .key.zero { grid-column: 2; }
+
+        .error {
+            color: #ffa480;
+            margin-top: 30px;
+            font-size: 0.85rem;
+            opacity: 0;
+            transition: opacity 0.3s;
+            text-shadow: 0 0 10px rgba(255, 120, 80, 0.5);
+        }
+        
+        .error.show { opacity: 1; }
+
+        /* Audio Control */
+        #musicToggle {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 90, 40, 0.2);
+            border: 1px solid rgba(255, 90, 40, 0.4);
+            border-radius: 50%;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 1000;
+            color: white;
+            transition: all 0.3s ease;
+        }
+
+        #musicToggle:hover {
+            background: rgba(255, 90, 40, 0.4);
+        }
+
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+            100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="lockScreen">
+    <div style="color: rgba(255, 140, 100, 0.8); margin-bottom: 30px; letter-spacing: 4px; font-size: 0.75rem; font-weight: 300;">MASUKKAN PIN</div>
+    <div id="pinDisplay">
+        <div class="dot"></div>
+        <div class="dot"></div>
+        <div class="dot"></div>
+        <div class="dot"></div>
+    </div>
+    <div class="keypad">
+        <div class="key" onclick="pressKey('1')">1<span style="opacity:0">.</span></div>
+        <div class="key" onclick="pressKey('2')">2<span>ABC</span></div>
+        <div class="key" onclick="pressKey('3')">3<span>DEF</span></div>
+        <div class="key" onclick="pressKey('4')">4<span>GHI</span></div>
+        <div class="key" onclick="pressKey('5')">5<span>JKL</span></div>
+        <div class="key" onclick="pressKey('6')">6<span>MNO</span></div>
+        <div class="key" onclick="pressKey('7')">7<span>PQRS</span></div>
+        <div class="key" onclick="pressKey('8')">8<span>TUV</span></div>
+        <div class="key" onclick="pressKey('9')">9<span>WXYZ</span></div>
+        <div class="key zero" onclick="pressKey('0')">0<span>+</span></div>
+    </div>
+    <div id="errorMessage" class="error">PIN Salah, Coba Lagi ya..</div>
+</div>
+
+<div id="musicToggle" onclick="toggleMusic()">
+    <svg id="musicIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<!-- Audio Element -->
+<audio id="bgMusic" loop>
+    <source src="https://www.chosic.com/wp-content/uploads/2021/04/And-So-It-Begins-Inspired-By-Crush-Music.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+    // --- GLOBAL VARIABLES ---
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const lockScreen = document.getElementById('lockScreen');
+    const dots = document.querySelectorAll('.dot');
+    const errorMsg = document.getElementById('errorMessage');
+    const bgMusic = document.getElementById('bgMusic');
+    const musicToggle = document.getElementById('musicToggle');
+
+    let width, height;
+    let fireworks = [];
+    let particles = [];
+    let planes = [];
+    let smokeParticles = [];
+    let stars = [];
+    let petals = []; 
+    let currentPin = "";
+    const correctPin = "0507";
+    let animationPhase = 0; 
+    let timer = 0;
+    let isMuted = false;
+
+    // --- HELPER FUNCTIONS ---
+    function random(min, max) { return Math.random() * (max - min) + min; }
+    function getDistance(x1, y1, x2, y2) { return Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2)); }
+
+    function getTextPoints(text, fontSize, yOffset) {
+        const offCanvas = document.createElement('canvas');
+        const offCtx = offCanvas.getContext('2d');
+        offCanvas.width = width;
+        offCanvas.height = height;
+        
+        let finalSize = fontSize;
+        if (text.length > 8 && width < 600) finalSize = fontSize * 0.55;
+
+        offCtx.font = `bold ${finalSize}px serif`;
+        offCtx.fillStyle = 'white';
+        offCtx.textAlign = 'center';
+        offCtx.textBaseline = 'middle';
+        offCtx.fillText(text, width / 2, yOffset);
+
+        const imageData = offCtx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+        const points = [];
+        const gap = width < 600 ? 4 : 3; 
+        for (let y = 0; y < height; y += gap) {
+            for (let x = 0; x < width; x += gap) {
+                const index = (y * width + x) * 4;
+                if (data[index + 3] > 128) points.push({ x: x, y: y });
+            }
+        }
+        return points;
+    }
+
+    // --- CLASSES ---
+    class Petal {
+        constructor() {
+            this.x = Math.random() * width;
+            this.y = Math.random() * height - height;
+            this.size = random(4, 8);
+            this.vX = random(-1, 1);
+            this.vY = random(0.5, 2);
+            this.angle = Math.random() * Math.PI * 2;
+            this.vAngle = random(0.01, 0.05);
+            this.hue = random(0, 35); // Orange/Red/Yellow petals
+        }
+        update() {
+            this.x += this.vX + Math.sin(this.angle) * 0.5;
+            this.y += this.vY;
+            this.angle += this.vAngle;
+            if (this.y > height) {
+                this.y = -20;
+                this.x = Math.random() * width;
+            }
+        }
+        draw() {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+            ctx.fillStyle = `hsla(${this.hue}, 100%, 65%, 0.45)`;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, this.size, this.size / 2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    class Particle {
+        constructor(x, y, hue, type, targetX = null, targetY = null) {
+            this.x = x;
+            this.y = y;
+            this.coordinates = [[this.x, this.y], [this.x, this.y], [this.x, this.y]];
+            
+            if (type === 'heart') {
+                const t = random(0, Math.PI * 2);
+                const scale = random(1.5, 4);
+                const heartX = 16 * Math.pow(Math.sin(t), 3);
+                const heartY = -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)); 
+                this.vx = heartX * 0.1 * scale;
+                this.vy = heartY * 0.1 * scale;
+                this.friction = 0.98;
+            } 
+            else if (type === 'text') {
+                this.targetX = targetX;
+                this.targetY = targetY;
+                this.vx = (Math.random() - 0.5) * 12;
+                this.vy = (Math.random() - 0.5) * 12;
+                this.friction = 0.9;
+                this.textMode = true; 
+            }
+            else {
+                let angle = random(0, Math.PI * 2);
+                let speed = random(1, 12);
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.friction = 0.95;
+            }
+            this.gravity = 0.8;
+            this.hue = hue + random(-15, 15);
+            this.alpha = 1;
+            this.decay = random(0.007, 0.012);
+        }
+
+        update(index) {
+            this.coordinates.pop();
+            this.coordinates.unshift([this.x, this.y]);
+            if (this.textMode) {
+                this.vx *= this.friction;
+                this.vy *= this.friction;
+                this.x += this.vx + (this.targetX - this.x) * 0.1;
+                this.y += this.vy + (this.targetY - this.y) * 0.1;
+            } else {
+                this.vx *= this.friction;
+                this.vy *= this.friction;
+                this.vy += this.gravity * 0.1;
+                this.x += this.vx;
+                this.y += this.vy;
+            }
+            this.alpha -= this.decay;
+            if (this.alpha <= 0) particles.splice(index, 1);
+        }
+
+        draw() {
+            ctx.beginPath();
+            ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+            ctx.lineTo(this.x, this.y);
+            ctx.strokeStyle = `hsla(${this.hue}, 100%, 75%, ${this.alpha})`;
+            ctx.stroke();
+            
+            if(Math.random() > 0.9) {
+                ctx.fillStyle = `hsla(${this.hue}, 100%, 95%, ${this.alpha})`;
+                ctx.fillRect(this.x, this.y, 1, 1);
+            }
+        }
+    }
+
+    class Firework {
+        constructor(tx, ty, type = 'normal', text = '', hue = null) {
+            this.x = random(width * 0.2, width * 0.8);
+            this.y = height;
+            this.sx = this.x;
+            this.sy = this.y;
+            this.tx = tx;
+            this.ty = ty;
+            this.distanceToTarget = getDistance(this.x, this.y, this.tx, this.ty);
+            this.distanceTraveled = 0;
+            this.coordinates = [[this.x, this.y], [this.x, this.y], [this.x, this.y]];
+            this.angle = Math.atan2(this.ty - this.y, this.tx - this.x);
+            this.speed = 15;
+            this.acceleration = 1.04;
+            this.hue = hue !== null ? hue : random(0, 45); // Warm firework colors (Red to Gold)
+            this.type = type; 
+            this.textPayload = text;
+        }
+
+        update(index) {
+            this.coordinates.pop();
+            this.coordinates.unshift([this.x, this.y]);
+            this.speed *= this.acceleration;
+            const vx = Math.cos(this.angle) * this.speed;
+            const vy = Math.sin(this.angle) * this.speed;
+            this.distanceTraveled = getDistance(this.sx, this.sy, this.x + vx, this.y + vy);
+
+            if (this.distanceTraveled >= this.distanceToTarget) {
+                createParticles(this.tx, this.ty, this.hue, this.type, this.textPayload);
+                fireworks.splice(index, 1);
+            } else {
+                this.x += vx;
+                this.y += vy;
+            }
+        }
+
+        draw() {
+            ctx.beginPath();
+            ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+            ctx.lineTo(this.x, this.y);
+            ctx.strokeStyle = `hsl(${this.hue}, 100%, 65%)`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+
+    class Smoke {
+        constructor(x, y) {
+            this.x = x; 
+            this.y = y;
+            this.size = random(3, 6);
+            this.alpha = 1;
+            this.hue = random(10, 40); // Warm reddish-orange trails
+        }
+        update() { 
+            this.alpha -= 0.0025; 
+            this.size += 0.04; 
+            this.y -= 0.1;
+        }
+        draw() {
+            ctx.fillStyle = `hsla(${this.hue}, 100%, 75%, ${this.alpha})`;
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+
+    class Plane {
+        constructor() {
+            const fontSize = width < 600 ? 50 : 80;
+            const yPos = height * 0.25;
+            this.x = -400;
+            this.y = yPos;
+            this.speed = width < 600 ? 3.5 : 6;
+            this.targetPoints = getTextPoints("I LOVE U", fontSize, yPos);
+            this.targetPoints.sort((a, b) => a.x - b.x);
+            this.pointIndex = 0;
+            this.color = "#ff3c00"; // Rich orange-red
+            this.accent = "#ffaa80"; // Bright peach
+        }
+
+        update() {
+            this.x += this.speed;
+            while (this.pointIndex < this.targetPoints.length && this.targetPoints[this.pointIndex].x <= this.x + 60) {
+                smokeParticles.push(new Smoke(this.targetPoints[this.pointIndex].x, this.targetPoints[this.pointIndex].y));
+                this.pointIndex++;
+            }
+            this.y = (height * 0.25) + Math.sin(this.x * 0.02) * 12;
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = this.color;
+            ctx.fillStyle = this.accent; 
+            ctx.beginPath(); ctx.ellipse(25, 0, 50, 10, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = this.color; 
+            ctx.beginPath(); ctx.moveTo(5, 5); ctx.lineTo(-15, 40); ctx.lineTo(15, 40); ctx.lineTo(35, 5); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(5, -5); ctx.lineTo(-15, -40); ctx.lineTo(15, -40); ctx.lineTo(35, -5); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-40, 20); ctx.lineTo(-40, -20); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "white";
+            ctx.beginPath(); ctx.arc(45, -2, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    // --- INITIALIZATION ---
+    function initStars() {
+        stars = [];
+        for(let i = 0; i < 150; i++) {
+            stars.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                size: Math.random() * 1.5,
+                opacity: Math.random(),
+                speed: Math.random() * 0.02
+            });
+        }
+    }
+
+    function initPetals() {
+        petals = [];
+        for(let i = 0; i < 30; i++) {
+            petals.push(new Petal());
+        }
+    }
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        initStars();
+        initPetals();
+    }
+    
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- UI LOGIC ---
+    function pressKey(num) {
+        if (currentPin.length < 4) {
+            currentPin += num;
+            updateDots();
+            errorMsg.classList.remove('show');
+            if (currentPin.length === 4) setTimeout(checkPin, 300);
+        }
+    }
+
+    function updateDots() {
+        dots.forEach((dot, index) => {
+            if (index < currentPin.length) dot.classList.add('active');
+            else dot.classList.remove('active');
+        });
+    }
+
+    function toggleMusic() {
+        isMuted = !isMuted;
+        bgMusic.muted = isMuted;
+        const icon = document.getElementById('musicIcon');
+        if (isMuted) {
+            icon.innerHTML = '<line x1="1" y1="1" x2="23" y2="23"></line><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle>';
+        } else {
+            icon.innerHTML = '<path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle>';
+        }
+    }
+
+    function checkPin() {
+        if (currentPin === correctPin) {
+            bgMusic.play().catch(e => console.log("Audio autoplay dicegah, menunggu interaksi"));
+            musicToggle.style.display = 'flex';
+            
+            lockScreen.style.opacity = '0';
+            setTimeout(() => {
+                lockScreen.style.display = 'none';
+                startShow();
+            }, 1000);
+        } else {
+            lockScreen.style.animation = 'shake 0.2s ease-in-out 0s 2';
+            setTimeout(() => lockScreen.style.animation = '', 400);
+            currentPin = "";
+            updateDots();
+            errorMsg.classList.add('show');
+        }
+    }
+
+    function createParticles(x, y, hue, type, textPayload) {
+        if (type === 'text') {
+            const fontSize = width < 600 ? 55 : 90;
+            const points = getTextPoints(textPayload, fontSize, height / 2);
+            const offsetX = x - (width / 2);
+            const offsetY = y - (height / 2);
+            const step = Math.max(1, Math.ceil(points.length / 1000));
+            for(let i = 0; i < points.length; i += step) {
+                particles.push(new Particle(x, y, hue, 'text', points[i].x + offsetX, points[i].y + offsetY));
+            }
+        } else {
+            let count = type === 'heart' ? 180 : 120;
+            for (let i = 0; i < count; i++) particles.push(new Particle(x, y, hue, type));
+        }
+    }
+
+    // --- MAIN LOOP ---
+    function drawStars() {
+        stars.forEach(s => {
+            s.opacity += s.speed;
+            if(s.opacity > 1 || s.opacity < 0) s.speed = -s.speed;
+            ctx.fillStyle = `rgba(255, 180, 150, ${s.opacity})`;
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2); ctx.fill();
+        });
+    }
+
+    function loop() {
+        requestAnimationFrame(loop);
+        
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = 'rgba(12, 2, 0, 0.25)'; 
+        ctx.fillRect(0, 0, width, height);
+        
+        ctx.globalCompositeOperation = 'lighter';
+        drawStars();
+        petals.forEach(p => { p.update(); p.draw(); });
+
+        if (animationPhase > 0) {
+            timer++;
+            
+            if (animationPhase === 1) {
+                if (timer % 45 === 0) fireworks.push(new Firework(random(width*0.1, width*0.9), random(height*0.1, height*0.4), 'normal', '', random(0, 45)));
+                if (timer > 220) { animationPhase = 2; timer = 0; }
+            }
+            else if (animationPhase === 2) {
+                const letters = ['M', 'A', 'N', 'Z', 'A', 'N', 'I', 'T', 'A'];
+                const spacing = width / (letters.length + 1);
+                const launchInterval = 120;
+                if (timer % launchInterval === 0) {
+                    const idx = (timer / launchInterval) - 1;
+                    if (idx >= 0 && idx < letters.length) {
+                        fireworks.push(new Firework(spacing * (idx+1), height/3, 'text', letters[idx], 15));
+                    }
+                }
+                if (timer > (letters.length * launchInterval) + 120) { animationPhase = 2.5; timer = 0; }
+            }
+            else if (animationPhase === 2.5) {
+                if (timer === 60) fireworks.push(new Firework(width/2, height/3, 'heart', '', 360)); 
+                if (timer > 220) { animationPhase = 3; timer = 0; }
+            }
+            else if (animationPhase === 3) {
+                const words = ["YOU", "MEAN", "EVERYTHING", "TO", "ME"];
+                const interval = 135;
+                const idx = Math.floor(timer / interval) - 1;
+                if (timer % interval === 0 && idx >= 0 && idx < words.length) {
+                    const yPos = [height*0.2, height*0.35, height*0.5, height*0.65, height*0.8];
+                    fireworks.push(new Firework(width/2, yPos[idx], 'text', words[idx], random(10, 40)));
+                }
+                if (timer > (words.length * interval) + 180) { animationPhase = 4; timer = 0; }
+            }
+            else if (animationPhase === 4) {
+                if (timer === 30) planes.push(new Plane());
+                if (timer % 90 === 0 && planes.length > 0) {
+                     fireworks.push(new Firework(random(width*0.1, width*0.9), random(height*0.1, height*0.5), 'heart', '', 10));
+                }
+                if (timer > 600) { animationPhase = 5; timer = 0; }
+            }
+            else if (animationPhase === 5) {
+                const words = ["FOREVER", "&", "ALWAYS"];
+                const interval = 150;
+                const idx = Math.floor(timer / interval) - 1;
+                if (timer % interval === 0 && idx >= 0 && idx < words.length) {
+                    const yPos = [height*0.3, height*0.5, height*0.7];
+                    fireworks.push(new Firework(width/2, yPos[idx], 'text', words[idx], 25));
+                }
+                if (timer > (words.length * interval) + 250) { animationPhase = 6; timer = 0; }
+            }
+            else if (animationPhase === 6) {
+                if (timer % 45 === 0) {
+                    fireworks.push(new Firework(random(width*0.1, width*0.9), random(height*0.1, height*0.6), 'normal', '', random(0, 45)));
+                }
+                if (timer % 120 === 0) {
+                    fireworks.push(new Firework(random(width*0.2, width*0.8), random(height*0.2, height*0.5), 'heart', '', 5));
+                }
+            }
+        }
+
+        smokeParticles.forEach((s, i) => { s.draw(); s.update(); if (s.alpha <= 0) smokeParticles.splice(i, 1); });
+        fireworks.forEach((f, i) => { f.draw(); f.update(i); });
+        particles.forEach((p, i) => { p.draw(); p.update(i); });
+        planes.forEach((p, i) => { p.draw(); p.update(); if (p.x > width + 500) planes.splice(i, 1); });
+    }
+
+    function startShow() {
+        animationPhase = 1;
+        loop();
+    }
+</script>
+</body>
+</html>
